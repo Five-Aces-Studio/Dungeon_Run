@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace DungeonRun.UI
 {
-    public sealed class EnemyCombatHUD : MonoBehaviour, IPointerClickHandler
+    public sealed class EnemyCombatHUD : MonoBehaviour
     {
         public TextMeshProUGUI healthText, intentText;
         public Image healthFill, selection;
@@ -41,9 +41,19 @@ namespace DungeonRun.UI
         private readonly List<PreviewCardKind> revealedKinds = new List<PreviewCardKind>(), historyKinds = new List<PreviewCardKind>();
         private bool frozen, frozenVisible, intentFadedV4;
         private Vector2 markerBasePos; private bool markerBobbing, markerBaseCaptured;
+        private EnemyTargetHitbox hitbox;
+        /// <summary>UI BoxCollider2D sized to this enemy's on-screen model; it decides targeting.</summary>
+        public EnemyTargetHitbox Hitbox => hitbox;
         public void Bind(ICombatHUDSource data, Camera camera, RectTransform canvasRoot)
         {
             source = data; worldCamera = camera; canvas = canvasRoot;
+            if (Application.isPlaying)
+            {
+                // Clones of the HUD template already carry the child; otherwise create it when the enemy is set up.
+                if (!hitbox) hitbox = GetComponentInChildren<EnemyTargetHitbox>(true);
+                if (!hitbox) hitbox = EnemyTargetHitbox.Create(this);
+                hitbox.Bind(this);
+            }
             theme = GetComponentInParent<CombatHUD>().theme;
             style = theme ? theme.v4Style : null;
             if (style) { ResetPresentation(); return; }
@@ -111,7 +121,14 @@ namespace DungeonRun.UI
             if (state.Health <= 0) foreach (var icon in icons) icon.gameObject.SetActive(false);
             Project();
         }
-        private void LateUpdate() => Project();
+        private void LateUpdate() { Project(); SyncHitbox(); }
+        /// <summary>Refits the hitbox to the enemy model after the HUD has been projected for this frame.</summary>
+        private void SyncHitbox()
+        {
+            if (!hitbox) return;
+            bool selectable = snapshot != null && snapshot.Health > 0 && planning;
+            hitbox.Fit(worldCamera, snapshot?.Anchor, selectable);
+        }
         private void Project()
         {
             if (style && snapshot != null && snapshot.Health <= 0 && ProjectDefeatedV4()) return;
@@ -120,7 +137,8 @@ namespace DungeonRun.UI
             Vector3 p = worldCamera.WorldToScreenPoint(new Vector3(bounds.center.x, bounds.max.y, bounds.center.z));
             bool visible = p.z > 0 && snapshot.Anchor.gameObject.activeInHierarchy;
             group.alpha = visible ? snapshot.Health > 0 ? 1 : .4f : 0;
-            group.blocksRaycasts = visible && snapshot.Health > 0 && planning;
+            // The HUD graphics never take clicks: targeting is decided by the EnemyTargetHitbox collider.
+            group.blocksRaycasts = false;
             if (!visible) return;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, p, null, out var local);
             ((RectTransform)transform).anchoredPosition = local + screenOffset;
@@ -343,7 +361,8 @@ namespace DungeonRun.UI
             chip.SetActive(value > 0);
             if (text && value > 0) text.text = value.ToString();
         }
-        public void OnPointerClick(PointerEventData e) { if (snapshot != null && snapshot.Health > 0 && planning) source?.TrySelectTarget(snapshot.Id); }
+        /// <summary>Called by <see cref="EnemyTargetHitbox"/> when its collider is clicked.</summary>
+        public void SelectFromHitbox() { if (snapshot != null && snapshot.Health > 0 && planning) source?.TrySelectTarget(snapshot.Id); }
         private void OnDestroy() { if (healthFill) healthFill.DOKill(); if (intentText) intentText.rectTransform.DOKill(); foreach (var icon in icons) if (icon) icon.rectTransform.DOKill();
             if (intentSocket) { intentSocket.rectTransform.DOKill(); intentSocket.DOKill(); } if (revealFlash) revealFlash.DOKill(); if (healthGhost) healthGhost.DOKill(); if (intentLabel) intentLabel.DOKill();
             foreach (var icon in intentIcons) if (icon) icon.DOKill(); if (selection) selection.rectTransform.DOKill(); }

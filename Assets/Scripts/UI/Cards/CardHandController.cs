@@ -25,7 +25,6 @@ namespace DungeonRun.UI
         private bool instant;
         private CardDetailPanel detail;
         private TMPro.TextMeshProUGUI inspectHint;
-        private EnemyCombatHUD[] enemyViews;
         private CardTargetingPanel targetingPanel;
         [Header("Presentation timing")]
         public float drawDuration = .32f, playDuration = .3f, discardDuration = .3f;
@@ -79,7 +78,6 @@ namespace DungeonRun.UI
             foreach (var stale in handRoot.GetComponentsInChildren<CardView>(true)) DestroyView(stale);
             foreach (var slot in actionSlots) slot.Bind(this);
             source.CardMoving += AnimateMotion;
-            enemyViews = handRoot.GetComponentInParent<Canvas>().GetComponentsInChildren<EnemyCombatHUD>();
             if (!detail) detail = CardDetailPanel.Create(handRoot.GetComponentInParent<Canvas>().transform, theme);
             if (!targetingPanel) targetingPanel = CardTargetingPanel.Create(handRoot.GetComponentInParent<Canvas>().transform, theme);
             targetingPanel.Bind(enabled => Targeting?.SetPerHitTargeting(enabled), CancelSelection);
@@ -214,9 +212,8 @@ namespace DungeonRun.UI
                 slot.SetDropFeedback(over, canDrop);
                 valid |= over && canDrop; overAny |= over;
             }
-            foreach (var enemy in enemyViews)
-                if (enemy && enemy.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)enemy.transform, screenPosition, eventCamera))
-                { valid |= IsValidEnemy(enemy.ActorId); overAny = true; }
+            var hitbox = EnemyTargetHitbox.FindAt(screenPosition);
+            if (hitbox && hitbox.Owner) { valid |= IsValidEnemy(hitbox.Owner.ActorId); overAny = true; }
             view.SetDropFeedback(overAny, valid);
         }
         private bool IsValidEnemy(int actorId)
@@ -241,11 +238,11 @@ namespace DungeonRun.UI
                     slot.Reject();
                 }
             }
-            var enemies = enemyViews;
-            for (int i = 0; i < enemies.Length; i++)
-                if (enemies[i] && enemies[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)enemies[i].transform, screenPosition, eventCamera))
-                { if (view.Item.Definition.targetMode == DungeonRun.Combat.TargetMode.SingleOpponent) source.TrySelectTarget(enemies[i].ActorId);
-                  else Targeting?.CancelTargeting(); Layout(); return; }
+            // The enemy's UI BoxCollider2D under the drop point decides the target.
+            var hitbox = EnemyTargetHitbox.FindAt(screenPosition);
+            if (hitbox && hitbox.Owner)
+            { if (view.Item.Definition.targetMode == DungeonRun.Combat.TargetMode.SingleOpponent) source.TrySelectTarget(hitbox.Owner.ActorId);
+              else Targeting?.CancelTargeting(); Layout(); return; }
             Targeting?.CancelTargeting(); selected = -1; Layout();
         }
         public void SlotClicked(int index)

@@ -61,6 +61,8 @@ namespace DungeonRun.UI
             hand.Bind(source);
             hand.SetInstantAnimations(instantAnimations);
             foreach (var enemy in enemies) enemy.Bind(source, worldCamera, (RectTransform)canvas.transform);
+            // UI raycasts against each enemy's BoxCollider2D hitbox decide which enemy is targeted.
+            if (Application.isPlaying && !canvas.TryGetComponent<EnemyHitboxRaycaster>(out _)) canvas.gameObject.AddComponent<EnemyHitboxRaycaster>();
             source.Changed += Refresh;
             resolveButton.onClick.AddListener(Resolve);
             endTurnButton.onClick.AddListener(EndTurn);
